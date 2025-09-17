@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bloc simple (web)</title>
+  <!-- manifiesto abajo  -->
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d4a373">
+
+  <style>
+    :root{--bg:#f8f5ec;--card:#fffdf7;--accent:#d4a373;--muted:#7c7c6f;--text:#2d2d2d}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{background:linear-gradient(180deg,#f5f2e8 0%, #f9f6ef 100%);color:var(--text);display:flex;align-items:center;justify-content:center;padding:20px}
+    .app{width:100%;max-width:760px;background:var(--card);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.1);overflow:hidden}
+    header{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(0,0,0,.05)}
+    header h1{font-size:16px;margin:0;font-weight:600}
+    header p{margin:0;color:var(--muted);font-size:13px}
+    .controls{margin-left:auto;display:flex;gap:8px;align-items:center}
+    button{background:transparent;color:var(--text);border:1px solid rgba(0,0,0,.15);padding:8px 10px;border-radius:8px;font-size:13px}
+    button.strong{background:var(--accent);border:none;color:#fff}
+    .indicator{font-size:13px;color:var(--muted);margin-left:8px}
+    textarea{width:100%;height:60vh;min-height:220px;padding:16px;border:0;resize:vertical;background:transparent;color:var(--text);font-size:16px;line-height:1.5}
+    footer{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid rgba(0,0,0,.05);color:var(--muted);font-size:13px}
+    input[type=file]{display:none}
+    @media (max-width:520px){textarea{height:55vh;font-size:15px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Bloc simple</h1>
+        <p>Escribe algo — se guarda automáticamente en tu celular (localStorage).</p>
+      </div>
+
+      <div class="controls">
+        <button id="btnSave">Guardar</button>
+        <button id="btnClear">Borrar</button>
+        <button id="btnExport">Exportar</button>
+        <label for="fileImport" style="display:inline-block"><button>Importar</button></label>
+        <input id="fileImport" type="file" accept="text/*" />
+        <span class="indicator" id="status">—</span>
+      </div>
+    </header>
+
+    <textarea id="note" placeholder="Escribe aquí tu nota..." autocomplete="off" autocorrect="on" autocapitalize="sentences"></textarea>
+
+    <footer>
+      <div>Guardado localmente en este dispositivo. Para convertirlo en 'app' usa "Agregar a pantalla de inicio" desde el navegador.</div>
+    </footer>
+  </div>
+
+  <script>
+    (function(){
+      const KEY = 'miNotaSimple_v1';
+      const noteEl = document.getElementById('note');
+      const statusEl = document.getElementById('status');
+      const btnSave = document.getElementById('btnSave');
+      const btnClear = document.getElementById('btnClear');
+      const btnExport = document.getElementById('btnExport');
+      const fileImport = document.getElementById('fileImport');
+
+      // Cargar al abrir
+      try {
+        const saved = localStorage.getItem(KEY);
+        if (saved !== null) noteEl.value = saved;
+        updateStatus('cargado');
+      } catch(e){
+        updateStatus('error al cargar');
+        console.error(e);
+      }
+
+      // Guardado manual
+      btnSave.addEventListener('click', saveNow);
+
+      // Borrar con confirmación
+      btnClear.addEventListener('click', ()=>{
+        if (confirm('¿Borrar todo el contenido guardado?')){
+          noteEl.value = '';
+          saveNow();
+        }
+      });
+
+      // Exportar a .txt
+      btnExport.addEventListener('click', ()=>{
+        const txt = noteEl.value || '';
+        const blob = new Blob([txt], {type:'text/plain'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'nota.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      // Importar archivo de texto
+      fileImport.addEventListener('change', async (ev)=>{
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        const text = await f.text();
+        if (confirm('¿Reemplazar la nota actual con el contenido del archivo?')){
+          noteEl.value = text;
+          saveNow();
+        }
+        fileImport.value = '';
+      });
+
+      // Debounced autosave
+      let tSave = null;
+      noteEl.addEventListener('input', ()=>{
+        updateStatus('guardando...');
+        if (tSave) clearTimeout(tSave);
+        tSave = setTimeout(()=>{ saveNow(); }, 900);
+      });
+
+      function saveNow(){
+        try{
+          localStorage.setItem(KEY, noteEl.value);
+          updateStatus('guardado ' + formatoFecha(new Date()));
+        }catch(e){
+          updateStatus('error al guardar');
+          console.error(e);
+        }
+      }
+
+      function updateStatus(txt){ statusEl.textContent = txt; }
+
+      function formatoFecha(d){
+        const y = d.getFullYear();
+        const m = String(d.getMonth()+1).padStart(2,'0');
+        const day = String(d.getDate()).padStart(2,'0');
+        const hh = String(d.getHours()).padStart(2,'0');
+        const mm = String(d.getMinutes()).padStart(2,'0');
+        return `${day}/${m}/${y} ${hh}:${mm}`;
+      }
+
+      // Guardar antes de cerrar (extra)
+      window.addEventListener('beforeunload', ()=>{
+        try{ localStorage.setItem(KEY, noteEl.value); }catch(e){}
+      });
+
+    })();
+  </script>
+<!-- parte del worker abajo  -->
+  <script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+
+</body>
+</html>
